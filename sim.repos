@@ -1,0 +1,9 @@
+repositories:
+  ardupilot_gazebo:
+    type: git
+    url: https://github.com/ArduPilot/ardupilot_gazebo.git
+    version: f116b03552d05c8d0b0bed5ed67033a1183121d1
+  bluerov2_gz:
+    type: git
+    url: https://github.com/clydemcqueen/bluerov2_gz.git
+    version: f8efbbf7116250ad15a8705229ad2ad668d6b1c8

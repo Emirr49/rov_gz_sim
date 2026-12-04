@@ -1,0 +1,12 @@
+build/
+install/
+log/
+__pycache__/
+*.pyc
+# SITL runtime output
+logs/
+eeprom.bin
+*.tlog
+*.tlog.raw
+mav.parm
+terrain/
