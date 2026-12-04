@@ -1,0 +1,4 @@
+# rov_sim vehicle parameters for ArduSub SITL.
+# Loaded after the contract's sitl.defaults (stock sub.parm); later files win.
+# Sim only: the real vehicle's parameters live on its flight controller.
+# Put vehicle-specific ArduSub params here (frame, thrusters, failsafes) when our own model lands.

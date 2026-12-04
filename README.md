@@ -91,8 +91,7 @@ flowchart LR
   MR[mavros_node]
   ESP[fake_esp32]
 
-  APP -->|IMU, pose<br/>UDP JSON :9002| SITL
-  SITL -->|PWM x6| APP
+  APP <-->|UDP JSON :9002<br/>IMU + pose / PWM x6| SITL
   APP --> PHY
   SITL <-->|TCP 5760| MP
   MP -->|UDP 14550| MR
@@ -236,7 +235,9 @@ gazebo_sim/
 ├── CMakeLists.txt           install rules
 ├── sim.repos                pinned upstream repos for ~/sim_ws/src
 ├── config/
-│   └── interface_contract.yaml   every port, topic and size (the one file to edit)
+│   ├── interface_contract.yaml   every port, topic and size (the one file to edit)
+│   ├── vehicle.parm         ArduSub params for the simulated vehicle
+│   └── mavros_sim.yaml      sim-only MAVROS overrides
 ├── hooks/
 │   └── rov_sim.dsv          puts our models/worlds on Gazebo's resource path
 ├── launch/
@@ -267,7 +268,9 @@ gazebo_sim/
 
 | File | Description |
 |---|---|
-| `interface_contract.yaml` | MAVLink endpoints and GCS sysid, MAVROS `fcu_url`, camera topics/size/rate/FOV, fake ESP32 topics and battery/leak behaviour, ground-truth topic, SITL defaults and home. Read by the launch file and every script. Swap the whole file with `contract:=`. |
+| `interface_contract.yaml` | MAVLink endpoints and GCS sysid, MAVROS `fcu_url`, camera topics/size/rate/FOV, fake ESP32 topics and battery/leak behaviour, ground-truth topic, SITL defaults/vehicle params/home. Read by the launch file and every script. Swap the whole file with `contract:=`. |
+| `vehicle.parm` | ArduSub parameters loaded after the stock `sub.parm` (later file wins). Empty for now; vehicle-specific params for our own model go here. |
+| `mavros_sim.yaml` | Loaded after MAVROS's stock `apm_config.yaml`. Plugin denylist without two stale entries; `timesync_rate: 0` (see §10). |
 
 ### 5.3 `hooks/`
 
@@ -279,7 +282,7 @@ gazebo_sim/
 
 | File | Description |
 |---|---|
-| `sim.launch.py` | Loads the contract; renders the vehicle SDF with the contract's camera size/rate/FOV into `~/.ros/rov_sim/model.sdf`; writes the bridge config; starts `gz sim`, spawns the vehicle, starts `ardusub`, MAVProxy (after 2 s), `parameter_bridge`, MAVROS (`apm.launch`) and `fake_esp32`. Gazebo exiting shuts everything down. Args in §7. |
+| `sim.launch.py` | Loads the contract; renders the vehicle SDF with the contract's camera size/rate/FOV into `~/.ros/rov_sim/model.sdf`; writes the bridge config; starts `gz sim`, spawns the vehicle, starts `ardusub` (`sub.parm` + `vehicle.parm`), MAVProxy as a pure router (after 2 s), `parameter_bridge`, MAVROS (after 4 s; stock `apm_config.yaml` + `mavros_sim.yaml`), and `fake_esp32`. Gazebo exiting shuts everything down. Args in §7. |
 
 ### 5.5 `models/`
 
@@ -380,7 +383,7 @@ Run each script against a running sim. All exit 0 on pass.
 | V-03 | Pool is visible to mission vision | `check_pool_vision.py` | Bottom frame: HSV mask H 15–82, S ≥ 101, V ≥ 143 ≥ 500 px; ArUco detected | PASS, 3 poses, 5–20 k px, ids found |
 | V-04 | `camera_main` selects the camera | manual | `/camera/image_raw` identical to selected camera | PASS |
 | V-05 | Leak injection | manual | `leak_at_sec` set live → `/sensors/leak_detected` true | PASS |
-| V-06 | External client can fly a mission | `check_pipe_demo.py` | Demo exits 0; cross-track ≤ 0.5 m; ≥ 4 m along the pipe; stops ≤ 0.8 m from the corner (ground truth) | PASS, 0.12 m cross-track, 6.2 m, 0.21 m from corner |
+| V-06 | External client can fly a mission | `check_pipe_demo.py` | Demo exits 0; cross-track ≤ 0.5 m; ≥ 4 m along the pipe; stops ≤ 0.8 m from the corner (ground truth) | PASS, 0.10 m cross-track, 6.3 m, 0.32 m from corner |
 
 ## 9. Integrating mission software
 
@@ -402,7 +405,13 @@ Run each script against a running sim. All exit 0 on pass.
 | Camera params | Kept valid in `model.sdf`, overwritten from the contract at launch. |
 | Rendering | Intel UHD iGPU: two 640×360 cameras at 26–29 Hz with RTF 1.0. CPU load from other apps lowers the camera rate. |
 | Water look | Blue background/ambient and a translucent surface; no fog or caustics (not supported by gz ogre2). |
-| Offline | No Fuel downloads; all models are local. |
+| Offline | No Fuel downloads; all models are local. MAVProxy runs without modules, so its terrain module can't fetch SRTM tiles either. |
+| GPS | SITL simulates a GPS (stock `sub.parm`); the real vehicle has none. Kept because localization isn't tested here; don't build mission logic on a position fix. MAVROS logs `GP: No GPS fix` and `TM: Wrong FCU time` once at startup until the simulated GPS locks (~15 s). |
+| MAVROS timesync | Off in sim (`mavros_sim.yaml`). SITL's clock follows sim time (RTF ≈ 0.99), so timesync drifted ~1 % and reset every ~50 s ("Time jump detected"), making `/mavros/*` stamps jump. Now stamps are receive time (measured ≤ 2.4 ms old). |
+| MAVProxy | Pure router (`--default-modules=`): no parameter download at startup, no terrain, no waypoint/fence polling. Still requests 4 Hz telemetry streams. Stream rates are per autopilot port, so a client that requests other rates changes them for every client. |
+| Shared link | All MAVLink clients see each other's traffic: MAVROS logs `CMD: Unexpected command 176/400/512` when a pymavlink script or MAVProxy changes mode, arms or requests a message. Harmless. |
+| Gazebo GUI | Two QML `Binding loop detected` warnings come from Gazebo's own WorldStats/ComponentInspector panels; layout only, not fixable on our side. |
+| Smoke test | Assumes room to dive. In the 3 m pool after another mission it can bottom out and fail; run it first, or in `underwater.sdf`. |
 | Shutdown | `ardusub` ignores SIGINT while blocked on Gazebo; ros2 launch escalates to SIGTERM/SIGKILL (a few seconds). |
 
 ## 11. Roadmap

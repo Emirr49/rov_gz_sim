@@ -67,5 +67,6 @@ ros:
 sitl:
   # frame 'vectored' = sub.parm (sim_vehicle.py's mapping); 'vectored_6dof' would be sub-6dof.parm
   defaults: Tools/autotest/default_params/sub.parm   # relative to $ARDUPILOT_DIR
+  vehicle_params: config/vehicle.parm               # relative to rov_sim; loaded after defaults
   home: "-35.363262,149.165237,0,0"   # lat,lon,alt(m),heading(deg)
   instance: 0

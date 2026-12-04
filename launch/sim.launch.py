@@ -12,12 +12,10 @@ import xml.etree.ElementTree as ET
 import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import (DeclareLaunchArgument, EmitEvent, ExecuteProcess,
-                            IncludeLaunchDescription, OpaqueFunction, RegisterEventHandler,
-                            TimerAction)
+from launch.actions import (DeclareLaunchArgument, EmitEvent, ExecuteProcess, OpaqueFunction,
+                            RegisterEventHandler, TimerAction)
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
-from launch.launch_description_sources import AnyLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -94,6 +92,7 @@ def launch_setup(context):
     if camera_main not in GZ_CAMERAS:
         raise RuntimeError(f"camera_main must be one of {list(GZ_CAMERAS)}, got '{camera_main}'")
 
+    share = get_package_share_directory(PKG)
     world = resolve_world(arg("world"))
     world_name = ET.parse(world).getroot().find("world").get("name")
     gui = arg("gui").lower() == "true"
@@ -121,21 +120,27 @@ def launch_setup(context):
         ExecuteProcess(name="ardusub", cwd=RUN_DIR, output="log",
                        cmd=[ardusub, "-S", "-w", "-M", "JSON", f"-I{sitl['instance']}",
                             "--home", sitl["home"], "--sim-address=127.0.0.1",
-                            "--defaults", os.path.join(ardupilot_dir, sitl["defaults"])]),
+                            "--defaults", os.path.join(ardupilot_dir, sitl["defaults"]) + ","
+                            + os.path.join(share, sitl["vehicle_params"])]),
         TimerAction(period=2.0, actions=[  # let SITL open its TCP port
+            # pure router: no modules (no param download, no terrain tiles from the internet)
             ExecuteProcess(name="mavproxy", cwd=RUN_DIR, output="log",
                            cmd=[mavproxy, "--master", mavlink["sitl_master"], "--non-interactive",
-                                "--state-basedir", RUN_DIR]
+                                "--state-basedir", RUN_DIR, "--default-modules="]
                            + [a for url in mavlink["outputs"].values() for a in ("--out", url)]),
         ]),
     ]
 
     if arg("mavros").lower() == "true":
         m = contract["mavros"]
-        actions.append(IncludeLaunchDescription(
-            AnyLaunchDescriptionSource(os.path.join(get_package_share_directory("mavros"), "launch", "apm.launch")),
-            launch_arguments={"fcu_url": m["fcu_url"], "gcs_url": m["gcs_url"],
-                              "tgt_system": str(m["tgt_system"])}.items()))
+        # = mavros apm.launch, plus config/mavros_sim.yaml; started after MAVProxy so its first
+        # requests aren't lost
+        actions.append(TimerAction(period=4.0, actions=[Node(
+            package="mavros", executable="mavros_node", output="screen",
+            parameters=[os.path.join(get_package_share_directory("mavros"), "launch", "apm_config.yaml"),
+                        os.path.join(share, "config", "mavros_sim.yaml"),
+                        {"fcu_url": m["fcu_url"], "gcs_url": m["gcs_url"],
+                         "tgt_system": m["tgt_system"], "tgt_component": 1, "fcu_protocol": "v2.0"}])]))
 
     if arg("fake_hw").lower() == "true":
         actions.append(Node(package=PKG, executable="fake_esp32.py", name="fake_esp32", output="screen",

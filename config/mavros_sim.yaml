@@ -1,0 +1,21 @@
+# MAVROS overrides for the sim, loaded after MAVROS's stock apm_config.yaml.
+/**:
+  ros__parameters:
+    # Stock apm_pluginlists.yaml minus 'image_pub' and 'vision_speed_estimate', which no
+    # longer exist in Jazzy MAVROS (they only produced "does not match" warnings).
+    plugin_denylist:
+      - actuator_control
+      - ftp
+      - hil
+      - altitude
+      - debug_value
+      - px4flow
+      - vibration
+      - wheel_odometry
+
+/**/time:
+  ros__parameters:
+    # SITL's clock follows sim time (RTF ~0.99), so MAVROS timesync sees it drift ~1 % from
+    # the PC clock and resets every ~50 s ("Time jump detected"), making /mavros/* stamps
+    # jump. With timesync off MAVROS stamps messages on receipt, which is right at RTF 1.
+    timesync_rate: 0.0

@@ -56,6 +56,8 @@
         <topic>/rov_sim/front/image</topic>
         <camera>
           <horizontal_fov>1.5</horizontal_fov>
+          <!-- top 2 bits are reserved by the ogre2 renderer; the SDF default sets them (warning) -->
+          <visibility_mask>1073741823</visibility_mask>
           <image>
             <width>640</width>
             <height>360</height>
@@ -76,6 +78,8 @@
         <topic>/rov_sim/bottom/image</topic>
         <camera>
           <horizontal_fov>1.5</horizontal_fov>
+          <!-- top 2 bits are reserved by the ogre2 renderer; the SDF default sets them (warning) -->
+          <visibility_mask>1073741823</visibility_mask>
           <image>
             <width>640</width>
             <height>360</height>
