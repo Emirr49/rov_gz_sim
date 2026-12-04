@@ -1,0 +1,71 @@
+# rov_sim interface contract
+# ---------------------------------------------------------------------------
+# Everything an external (mission) repo can see of the sim is defined here:
+# ports, topic names, image sizes, fake-hardware behaviour. Launch files and
+# scripts read this file; nothing else hardcodes these values.
+# To change an interface: edit here, restart the sim. That's it.
+# Pick another file with:  ros2 launch rov_sim sim.launch.py contract:=/path/to.yaml
+# ---------------------------------------------------------------------------
+
+mavlink:
+  # ArduSub SITL serial0 (MAVProxy connects here)
+  sitl_master: tcp:127.0.0.1:5760
+  # MAVProxy fans the vehicle link out to these UDP endpoints
+  outputs:
+    mavros:   udp:127.0.0.1:14550   # MAVROS (see mavros.fcu_url)
+    missions: udp:127.0.0.1:14555   # pymavlink mission scripts
+    spare:    udp:127.0.0.1:14556
+    qgc:      udp:127.0.0.1:14551   # QGroundControl
+  # ArduSub only accepts MANUAL_CONTROL / RC override from this system id (param MAV_GCS_SYSID).
+  # Mission scripts must send with source_system = gcs_sysid or the vehicle ignores them.
+  gcs_sysid: 255
+
+mavros:
+  fcu_url: "udp://:14550@"
+  gcs_url: ""
+  tgt_system: 1
+
+cameras:
+  width: 640
+  height: 360
+  rate_hz: 30
+  hfov_rad: 1.5          # ~86 deg
+  front:
+    image_topic: /camera/image_raw/front
+    info_topic: /camera/camera_info/front
+  bottom:
+    image_topic: /camera/image_raw/bottom
+    info_topic: /camera/camera_info/bottom
+  main:                   # relay of whichever camera `camera_main` selects
+    default: front        # front | bottom
+    image_topic: /camera/image_raw
+    info_topic: /camera/camera_info
+
+fake_esp32:
+  battery_voltage_topic: /sensors/battery_voltage        # std_msgs/Float32
+  battery_percentage_topic: /sensors/battery_percentage  # std_msgs/Float32
+  leak_topic: /sensors/leak_detected                     # std_msgs/Bool
+  publish_rate_hz: 2.0
+  battery_full_v: 16.8
+  battery_empty_v: 13.2
+  battery_drain_pct_per_min: 0.5
+  leak_at_sec: -1.0       # >= 0: report a leak this many seconds after start
+  gripper_motor_topic: /gripper/motor_command    # std_msgs/Float32
+  gripper_servo_topic: /gripper/servo_command    # std_msgs/Float32
+  gripper_servo2_topic: /gripper/servo2_command  # std_msgs/Float32
+  led_topic: /led/command                        # std_msgs/String
+  eye_topic: /esp32/eye_command                  # std_msgs/String
+  state_topic: /sim/gripper_state                # std_msgs/String (JSON echo)
+
+ground_truth:
+  pose_topic: /sim/ground_truth/pose   # sim only, never exists on the real vehicle
+
+ros:
+  domain_id: 0
+  rmw: rmw_cyclonedds_cpp
+
+sitl:
+  # frame 'vectored' = sub.parm (sim_vehicle.py's mapping); 'vectored_6dof' would be sub-6dof.parm
+  defaults: Tools/autotest/default_params/sub.parm   # relative to $ARDUPILOT_DIR
+  home: "-35.363262,149.165237,0,0"   # lat,lon,alt(m),heading(deg)
+  instance: 0
