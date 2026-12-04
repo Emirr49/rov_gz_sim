@@ -5,7 +5,7 @@
 | **Purpose** | Run mission software against a simulated vehicle through the same interfaces as the real ROV |
 | **Platform** | Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic 8.15, ArduSub 4.7.3 SITL |
 | **Vehicle model** | Stock BlueROV2 (vectored, 6 thrusters); own vehicle pending (§11) |
-| **Status** | Phases 1–4 done; 5–7 open (§11) |
+| **Status** | Phases 1–5 done; 6–7 open (§11) |
 
 **Quick links:** [Install](#6-installation) · [Run](#7-operation) · [Verify](#8-verification) · [Plug in mission code](#9-integrating-mission-software) · [Interfaces](#4-interface-specification)
 
@@ -29,8 +29,9 @@
   - [5.5 models/](#55-models)
   - [5.6 worlds/](#56-worlds)
   - [5.7 nodes/](#57-nodes)
-  - [5.8 scripts/](#58-scripts)
-  - [5.9 Outside the repository](#59-outside-the-repository)
+  - [5.8 examples/](#58-examples)
+  - [5.9 scripts/](#59-scripts)
+  - [5.10 Outside the repository](#510-outside-the-repository)
 - [6. Installation](#6-installation)
 - [7. Operation](#7-operation)
 - [8. Verification](#8-verification)
@@ -248,6 +249,8 @@ gazebo_sim/
 │   └── tac_pool.sdf         competition pool: pipe, markers, dock, valve
 ├── nodes/
 │   └── fake_esp32.py        fake ESP32 board
+├── examples/
+│   └── follow_pipe_demo.py  mission-style client, contract interfaces only
 └── scripts/                 install, environment, tests, generators
 ```
 
@@ -299,7 +302,13 @@ gazebo_sim/
 |---|---|
 | `fake_esp32.py` | Publishes battery voltage/percentage (linear drain) and leak flag; subscribes to gripper/servo/LED/eye commands and echoes the latest values as JSON on `/sim/gripper_state`. Param `leak_at_sec` (live-settable) triggers a leak. |
 
-### 5.8 `scripts/`
+### 5.8 `examples/`
+
+| File | Description |
+|---|---|
+| `follow_pipe_demo.py` | Example external client. Uses only the contract: pymavlink on the missions port and `/camera/image_raw`. ALT_HOLD, arm, descend to 1.8 m, then per frame: HSV-mask the pipe, fit a line in the lower half of the image, yaw to align, strafe to centre, go forward; stops when a long sideways segment fills the middle of the image (the corner). Needs `camera_main:=bottom`. |
+
+### 5.9 `scripts/`
 
 | File | Description |
 |---|---|
@@ -310,15 +319,16 @@ gazebo_sim/
 | `check_interfaces.py` | V-02 (§8). |
 | `generate_aruco.py` | Writes `models/aruco_<id>/`. Defaults: ids 0–9, 15 cm, `DICT_ARUCO_ORIGINAL`. |
 | `check_pool_vision.py` | V-03 (§8). Annotated frame saved to `~/.ros/rov_sim/pool_check.png`. |
+| `check_pipe_demo.py` | V-06 (§8). Runs the demo and scores it against ground truth; track saved to `~/.ros/rov_sim/pipe_demo_track.csv`. |
 
-### 5.9 Outside the repository
+### 5.10 Outside the repository
 
 | Path | Description |
 |---|---|
 | `~/ardupilot` | ArduPilot at tag `Sub-4.7.3`; SITL binary `build/sitl/bin/ardusub`. |
 | `~/venv-ardupilot` | Python venv with MAVProxy. Not auto-activated (it would shadow ROS's Python). |
 | `~/sim_ws` | colcon workspace: `ardupilot_gazebo`, `bluerov2_gz`, `rov_sim` → this repo. |
-| `~/.ros/rov_sim/` | Runtime: rendered `model.sdf`, `bridge.yaml`, SITL `eeprom.bin`, MAVProxy logs, `pool_check.png`. |
+| `~/.ros/rov_sim/` | Runtime: rendered `model.sdf`, `bridge.yaml`, SITL `eeprom.bin`, MAVProxy logs, `pool_check.png`, `pipe_demo_track.csv`. |
 
 ## 6. Installation
 
@@ -338,6 +348,13 @@ Rebuild after adding files or changing `package.xml` / `CMakeLists.txt`:
 ```bash
 ros2 launch rov_sim sim.launch.py                                          # open water
 ros2 launch rov_sim sim.launch.py world:=tac_pool.sdf x:=-4 y:=-1.5 z:=-1  # pool, over the pipe
+```
+
+Pipe-following demo (bottom camera as main camera):
+
+```bash
+ros2 launch rov_sim sim.launch.py world:=tac_pool.sdf x:=-3.5 y:=-1.5 z:=-1 camera_main:=bottom
+./examples/follow_pipe_demo.py               # second terminal
 ```
 
 | Arg | Default | Description |
@@ -363,11 +380,13 @@ Run each script against a running sim. All exit 0 on pass.
 | V-03 | Pool is visible to mission vision | `check_pool_vision.py` | Bottom frame: HSV mask H 15–82, S ≥ 101, V ≥ 143 ≥ 500 px; ArUco detected | PASS, 3 poses, 5–20 k px, ids found |
 | V-04 | `camera_main` selects the camera | manual | `/camera/image_raw` identical to selected camera | PASS |
 | V-05 | Leak injection | manual | `leak_at_sec` set live → `/sensors/leak_detected` true | PASS |
+| V-06 | External client can fly a mission | `check_pipe_demo.py` | Demo exits 0; cross-track ≤ 0.5 m; ≥ 4 m along the pipe; stops ≤ 0.8 m from the corner (ground truth) | PASS, 0.12 m cross-track, 6.2 m, 0.21 m from corner |
 
 ## 9. Integrating mission software
 
 1. Same `ROS_DOMAIN_ID` (0) and `RMW_IMPLEMENTATION` (`rmw_cyclonedds_cpp`) as `scripts/env.sh`.
 2. MAVLink: connect pymavlink to `udpin:127.0.0.1:14555` with `source_system=255`.
+   `examples/follow_pipe_demo.py` is a complete working template.
 3. ROS: use the topic names from the contract; subscribe to images best-effort.
 4. Never depend on `/sim/*`. It doesn't exist on the vehicle.
 5. To match a renamed topic on the real vehicle, edit the contract, not the code.
@@ -394,7 +413,7 @@ Run each script against a running sim. All exit 0 on pass.
 | 2 | Stock BlueROV2 dives (SITL + MAVProxy) | done |
 | 3 | `rov_sim` package, `sim.launch.py`, bridges, MAVROS, fake ESP32 | done |
 | 4 | `tac_pool.sdf`, ArUco generator, vision check | done |
-| 5 | `examples/follow_pipe_demo.py`: external-style client follows the pipe | open |
+| 5 | `examples/follow_pipe_demo.py`: external-style client follows the pipe | done |
 | 6 | RViz config + `stream_monitor` (sim and real vehicle) | open |
 | 7 | Docker image (sim + `viz` entrypoint) | open |
 
