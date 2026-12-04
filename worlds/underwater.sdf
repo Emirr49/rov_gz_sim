@@ -1,0 +1,71 @@
+<?xml version="1.0" ?>
+<!-- Open water over a sand seabed (10 m deep). The vehicle is spawned by sim.launch.py. -->
+<sdf version="1.9">
+  <world name="underwater">
+
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <!-- Water below z=0, air above -->
+    <plugin filename="gz-sim-buoyancy-system" name="gz::sim::systems::Buoyancy">
+      <graded_buoyancy>
+        <default_density>1000</default_density>
+        <density_change>
+          <above_depth>0</above_depth>
+          <density>1</density>
+        </density_change>
+      </graded_buoyancy>
+      <enable>bluerov2</enable>
+    </plugin>
+
+    <!-- Underwater look: blue background + bluish ambient light -->
+    <scene>
+      <ambient>0.25 0.4 0.55 1</ambient>
+      <background>0.05 0.3 0.5 1</background>
+      <grid>false</grid>
+    </scene>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 20 0 0 0</pose>
+      <diffuse>0.75 0.85 0.95 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.3 0.2 -1</direction>
+    </light>
+
+    <!-- Translucent water surface at z=0 (visual only) -->
+    <model name="water_surface">
+      <static>true</static>
+      <link name="link">
+        <visual name="surface">
+          <cast_shadows>false</cast_shadows>
+          <transparency>0.6</transparency>
+          <geometry>
+            <box><size>200 200 0.01</size></box>
+          </geometry>
+          <material>
+            <ambient>0.0 0.35 0.6 1</ambient>
+            <diffuse>0.0 0.35 0.6 1</diffuse>
+            <specular>0.3 0.3 0.3 1</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <include>
+      <uri>model://sand_heightmap</uri>
+      <pose>0 7 -10 0 0 0</pose>
+    </include>
+
+  </world>
+</sdf>

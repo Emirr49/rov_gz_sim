@@ -2,6 +2,8 @@
 """Smoke test: the sim dives when commanded over the mission MAVLink port.
 
 MANUAL mode -> arm -> full down throttle for 5 s -> assert depth change > 0.3 m -> disarm.
+Throttle goes through RC_CHANNELS_OVERRIDE: MANUAL_CONTROL is scaled by the pilot gain
+(JS_GAIN_DEFAULT, 50%), too weak to reliably pull the buoyant BlueROV2 off the surface.
 Talks only to the contract's `missions` UDP output, like a real mission script would.
 
 Usage: scripts/smoke_test.py [--contract config/interface_contract.yaml]
@@ -18,7 +20,8 @@ from pymavlink import mavutil
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIVE_SECONDS = 5.0
 MIN_DEPTH_CHANGE_M = 0.3
-THROTTLE_DOWN = 0     # MANUAL_CONTROL z: 0 = full down, 500 = neutral, 1000 = full up (scaled by pilot gain, default 50%)
+THROTTLE_CH = 3        # ArduSub RCMAP_THROTTLE default
+THROTTLE_DOWN_PWM = 1100  # 1100 = full down, 1500 = neutral, 1900 = full up
 
 
 def udp_listen_url(out_url):
@@ -47,6 +50,14 @@ def latest_depth(mav):
 
 def manual_control(mav, z):
     mav.mav.manual_control_send(mav.target_system, 0, 0, z, 0, 0)
+
+
+def throttle_override(mav, pwm):
+    """Override the throttle channel only (0 = release, 65535 = leave unchanged)."""
+    channels = [65535] * 8
+    channels[THROTTLE_CH - 1] = pwm
+    mav.mav.rc_channels_override_send(mav.target_system, mav.target_component, *channels) 
+    """RC: remote control"""
 
 
 def main():
@@ -91,8 +102,9 @@ def main():
     print(f"[smoke] start depth {start:.2f} m, diving {DIVE_SECONDS:.0f} s")
     t_end = time.time() + DIVE_SECONDS
     while time.time() < t_end:
-        manual_control(mav, THROTTLE_DOWN)
+        throttle_override(mav, THROTTLE_DOWN_PWM)
         time.sleep(0.05)
+    throttle_override(mav, 0)
     manual_control(mav, 500)
     end = latest_depth(mav)
 
