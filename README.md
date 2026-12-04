@@ -5,7 +5,7 @@
 | **Purpose** | Run mission software against a simulated vehicle through the same interfaces as the real ROV |
 | **Platform** | Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic 8.15, ArduSub 4.7.3 SITL |
 | **Vehicle model** | Stock BlueROV2 (vectored, 6 thrusters); own vehicle pending (§11) |
-| **Status** | Phases 1–5 done; 6–7 open (§11) |
+| **Status** | Phases 1–5 done; 6 open (§11) |
 
 **Quick links:** [Install](#6-installation) · [Run](#7-operation) · [Verify](#8-verification) · [Plug in mission code](#9-integrating-mission-software) · [Interfaces](#4-interface-specification)
 
@@ -50,7 +50,7 @@ puts a simulated vehicle behind **exactly those interfaces**, so mission code ru
 against either target.
 
 In scope: vehicle dynamics and autopilot (ArduSub SITL), cameras, ESP32 I/O, competition
-pool environment, verification scripts, RViz monitoring, Docker packaging.
+pool environment, verification scripts, Docker packaging.
 Out of scope: mission logic, perception algorithms, real hardware drivers.
 
 ## 2. System context
@@ -59,7 +59,7 @@ Out of scope: mission logic, perception algorithms, real hardware drivers.
 flowchart LR
   MIS[Mission software<br/>external repo]
   QGC[QGroundControl]
-  OP[Operator<br/>Gazebo GUI / RViz]
+  OP[Operator<br/>Gazebo GUI]
   subgraph SIM[rov_sim]
     direction TB
     V[Simulated vehicle<br/>+ environment]
@@ -423,8 +423,7 @@ Run each script against a running sim. All exit 0 on pass.
 | 3 | `rov_sim` package, `sim.launch.py`, bridges, MAVROS, fake ESP32 | done |
 | 4 | `tac_pool.sdf`, ArUco generator, vision check | done |
 | 5 | `examples/follow_pipe_demo.py`: external-style client follows the pipe | done |
-| 6 | RViz config + `stream_monitor` (sim and real vehicle) | open |
-| 7 | Docker image (sim + `viz` entrypoint) | open |
+| 6 | Docker image | open |
 
 ### Own vehicle model (TODO)
 
